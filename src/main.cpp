@@ -28,6 +28,9 @@ namespace
 		int  ticks = 0;
 		bool seenEffect = false;
 		bool startedFight = false;
+		bool saidNobodyNear = false;
+		int  furnitureTries = 0;
+		int  reports = 0;
 	};
 
 	std::mutex                               g_lock;
@@ -98,9 +101,23 @@ namespace
 		return vm->DispatchMethodCall(object, "StartCombat", args, callback);
 	}
 
+	// Forges, chairs, workbenches, beds. Mounts are left alone.
+	bool IsUsingFurniture(RE::Actor* a_actor)
+	{
+		return !a_actor->IsOnMount() && static_cast<bool>(a_actor->GetOccupiedFurniture().get());
+	}
+
+	void LeaveFurniture(RE::Actor* a_actor)
+	{
+		if (IsUsingFurniture(a_actor)) {
+			SKSE::log::info("{}: busy with furniture, pulling them off it.", NameOf(a_actor));
+			a_actor->StopInteractingQuick(true);
+		}
+	}
+
 	bool IsFightingAnNPC(RE::Actor* a_actor)
 	{
-		if (!a_actor->IsInCombat()) {
+		if (!a_actor->IsInCombat() || IsUsingFurniture(a_actor)) {
 			return false;
 		}
 		const auto opponent = a_actor->GetActorRuntimeData().currentCombatTarget.get();
@@ -108,7 +125,7 @@ namespace
 	}
 
 	// Returns true if a fight was requested.
-	bool StartInfighting(RE::Actor* a_frenzied, bool a_firstTime)
+	bool StartInfighting(RE::Actor* a_frenzied, Watch& a_watch)
 	{
 		auto* processLists = RE::ProcessLists::GetSingleton();
 		if (!processLists) {
@@ -135,15 +152,20 @@ namespace
 		});
 
 		if (!closest) {
+			if (!a_watch.saidNobodyNear) {
+				a_watch.saidNobodyNear = true;
+				SKSE::log::info("{}: nobody within 30 feet to fight.", NameOf(a_frenzied));
+			}
 			return false;
 		}
 
 		const bool ok = StartCombat(a_frenzied, closest);
 		SKSE::log::info("{} -> {}: {}", NameOf(a_frenzied), NameOf(closest), ok ? "fight requested" : "REQUEST FAILED");
 
-		if (a_firstTime) {
+		if (!a_watch.startedFight) {
 			for (const auto& other : nearby) {
 				if (!IsFightingAnNPC(other.get())) {
+					LeaveFurniture(other.get());
 					const bool joined = StartCombat(other.get(), a_frenzied);
 					SKSE::log::info("{} -> {}: {}", NameOf(other.get()), NameOf(a_frenzied), joined ? "fight requested" : "REQUEST FAILED");
 				}
@@ -175,8 +197,22 @@ namespace
 		}
 		// Try again every two seconds while they have nobody to fight.
 		if (a_watch.ticks % 4 == 1 || !a_watch.startedFight) {
-			if (!IsFightingAnNPC(actor.get()) && StartInfighting(actor.get(), !a_watch.startedFight)) {
-				a_watch.startedFight = true;
+			if (a_watch.startedFight && a_watch.reports < 5) {
+				++a_watch.reports;
+				const auto opponent = actor->GetActorRuntimeData().currentCombatTarget.get();
+				SKSE::log::info("{}: in combat: {}, target: {}, using furniture: {}", NameOf(actor.get()),
+					actor->IsInCombat(), opponent ? NameOf(opponent.get()) : "none", IsUsingFurniture(actor.get()));
+			}
+			if (!IsFightingAnNPC(actor.get())) {
+				// Get them off the furniture first, then start the fight on the next tick.
+				if (IsUsingFurniture(actor.get()) && a_watch.furnitureTries < 3) {
+					++a_watch.furnitureTries;
+					LeaveFurniture(actor.get());
+					return true;
+				}
+				if (StartInfighting(actor.get(), a_watch)) {
+					a_watch.startedFight = true;
+				}
 			}
 		}
 		return true;
@@ -252,6 +288,6 @@ namespace
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse, { .logLevel = REX::ELogLevel::Info, .logName = "FrenzyInfighting" });
-	SKSE::log::info("Frenzy Infighting 1.0.1, game {}", a_skse->RuntimeVersion().string());
+	SKSE::log::info("Frenzy Infighting 1.0.2, game {}", a_skse->RuntimeVersion().string());
 	return SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 }
