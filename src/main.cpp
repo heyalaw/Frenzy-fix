@@ -5,6 +5,8 @@
 #include "RE/Skyrim.h"
 #include "SKSE/SKSE.h"
 
+#undef GetObject  // Windows macro that collides with Variable::GetObject
+
 #include <chrono>
 #include <cstdint>
 #include <mutex>
