@@ -1,15 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
-project(FrenzyInfighting VERSION 1.0.0 LANGUAGES CXX)
+project(FrenzyInfighting VERSION 1.0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(ENABLE_SKYRIM_VR OFF CACHE BOOL "" FORCE)
-include(FetchContent)
-FetchContent_Declare(commonlib
-  GIT_REPOSITORY https://github.com/CharmedBaryon/CommonLibSSE-NG.git
-  GIT_TAG b93280e832f263dbef44e44cbe2936622a02f91a)
-FetchContent_MakeAvailable(commonlib)
-find_package(spdlog CONFIG REQUIRED)
-include(${commonlib_SOURCE_DIR}/cmake/CommonLibSSE.cmake)
+# commonlib/ is alandtse/CommonLibSSE-NG, fetched by the build workflow.
+add_subdirectory(commonlib)
+include(commonlib/cmake/CommonLibSSE.cmake)
 add_commonlibsse_plugin(FrenzyInfighting SOURCES src/main.cpp)
-target_link_libraries(FrenzyInfighting PRIVATE spdlog::spdlog)
+target_compile_features(FrenzyInfighting PRIVATE cxx_std_23)
+target_compile_definitions(FrenzyInfighting PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_precompile_headers(FrenzyInfighting PRIVATE src/PCH.h)

@@ -5,8 +5,6 @@
 #include "RE/Skyrim.h"
 #include "SKSE/SKSE.h"
 
-#include <spdlog/sinks/basic_file_sink.h>
-
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -234,20 +232,6 @@ namespace
 		}
 	};
 
-	void SetUpLog()
-	{
-		auto path = SKSE::log::log_directory();
-		if (!path) {
-			return;
-		}
-		*path /= "FrenzyInfighting.log";
-		auto log = std::make_shared<spdlog::logger>("global",
-			std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true));
-		log->set_level(spdlog::level::info);
-		log->flush_on(spdlog::level::info);
-		spdlog::set_default_logger(std::move(log));
-	}
-
 	void OnMessage(SKSE::MessagingInterface::Message* a_message)
 	{
 		if (a_message->type == SKSE::MessagingInterface::kPreLoadGame) {
@@ -265,8 +249,7 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
-	SetUpLog();
-	SKSE::Init(a_skse);
-	SKSE::log::info("Frenzy Infighting 1.0.0, game {}", a_skse->RuntimeVersion().string());
+	SKSE::Init(a_skse, { .logLevel = REX::ELogLevel::Info, .logName = "FrenzyInfighting" });
+	SKSE::log::info("Frenzy Infighting 1.0.1, game {}", a_skse->RuntimeVersion().string());
 	return SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 }
